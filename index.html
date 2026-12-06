@@ -240,7 +240,7 @@ const G=9.81, W=Math.sqrt(G*(1.841/R_IN)*Math.tanh(1.841/R_IN*(FILL-Y0))), ZETA=
 const sl=new THREE.Vector2(), sV=new THREE.Vector2(), aS=new THREE.Vector3(), vPrev=new THREE.Vector3(), qW=new THREE.Quaternion(); let cPrev=null;
 let mix=0, auto=true, autoT=0, vis=!EMB, lastAct=0, didMix=false, didSpray=false, wob=0, gCap=0, gNoz=0; const IDLE=5, HOT_NM=['Tap cap',COARSE?'Swipe to shake':'Drag to shake','Tap to spray'], hotT=document.getElementById('hotT'), hot=document.getElementById('hot'), hv=new THREE.Vector3(), hb=new THREE.Box3();
 let host=false; if(EMB){ new IntersectionObserver(e=>{ if(host) return; vis=e[0].intersectionRatio>0.9; autoT=0;},{threshold:Array.from({length:21},(_,i)=>i/20)}).observe(el);
-  addEventListener('message',e=>{ const d=e.data; if(e.source!==parent||!d) return; if(d.d3==='dbg'){ parent.postMessage({d3dbg:{introT,goal,auto,autoT,vis,host,iw:innerWidth,ih:innerHeight,cw:r.domElement.width}},'*'); return; } if(d.d3!=='pos') return; host=true; vis=!!d.s&&d.v>0.85&&Math.abs(d.c-0.5)<0.3; if(!d.s) autoT=0; }); }
+  addEventListener('message',e=>{ const d=e.data; if(e.source!==parent||!d) return; if(d.d3==='dbg'){ parent.postMessage({d3dbg:{introT,goal,auto,autoT,vis,host,iw:innerWidth,ih:innerHeight,cw:r.domElement.width}},'*'); return; } if(d.d3!=='pos') return; host=true; vis=!!d.s&&d.v>0.85&&Math.abs(d.c-0.5)<0.22; if(!d.s) autoT=0; }); }
 document.getElementById('bar').addEventListener('pointerdown',()=>{auto=false;lastAct=performance.now()/1000;});
 window.dbg.setMix=v=>{mix=v;}; window.dbg.setYaw=v=>{yaw=v;vYaw=0;};
 const clock=new THREE.Clock();
