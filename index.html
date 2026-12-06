@@ -13,6 +13,7 @@ body.dark #hud{color:#fff}body.dark #logo i{border-color:#fff}body.dark #logo im
 @media(max-width:420px){#hud #s360{bottom:69px;left:calc(50% - 124px);transform:none}#s360 svg{width:28px;height:28px}#hint{padding-left:40px}#cap{top:18px}#logo img{height:20px}#cap b{font-size:15px}}
 #s360{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);color:#111;pointer-events:none;transition:opacity .4s}#s360 svg{display:block;background:#e0e0e0;border-radius:50%;animation:sway 2.4s ease-in-out infinite}@keyframes sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 #hot{position:absolute;left:0;top:0;width:0;height:0;opacity:0;transition:opacity .35s;pointer-events:none}#hot:before,#hot:after{content:'';position:absolute;border-radius:50%}#hot:before{left:-6px;top:-6px;width:12px;height:12px;background:#ef2f1e;box-shadow:0 0 0 3px rgba(239,47,30,.25)}#hot:after{left:0;top:0;border:2px solid #ef2f1e;transform:translate(-50%,-50%);animation:ping 1.3s cubic-bezier(.2,.6,.3,1) infinite}@keyframes ping{0%{width:8px;height:8px;opacity:.9}100%{width:72px;height:72px;opacity:0}}
+#hotT{position:absolute;left:16px;top:-9px;white-space:nowrap;padding:4px 7px 3px;font:700 10px/1 'Helvetica Neue',Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#fff;background:#ef2f1e;transform:skewX(-12deg)}
 #hint{position:absolute;left:0;right:0;bottom:78px;text-align:center;font-size:10px;letter-spacing:.12em;color:#111;opacity:.55;pointer-events:none;transition:opacity .4s}
 #bar{position:absolute;left:16px;right:16px;bottom:16px;display:flex;align-items:flex-end;gap:10px}
 #meta{flex:1;min-width:0}
@@ -29,7 +30,7 @@ body.dark #hud{color:#fff}body.dark #logo i{border-color:#fff}body.dark #logo im
 .sk.ghost{background:transparent;color:#111;box-shadow:inset 0 0 0 1.5px #111}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-</head><body><div id="hud"><div id="fr"><i></i><i></i><i></i><i></i></div><div id="cap"><b>SLAYY SHOT</b><s>Body mist <i>/</i> 2-phase</s></div><div id="logo"><img src="logo_mix.webp" alt="DRIPPER"><i>3D</i></div><div id="s360"><svg viewBox="-0.63 -0.19 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M16.472 7.528A5 10 0 1 0 13 21.798"/><path d="M21.798 11A10 5 0 1 0 19 15.57"/><path d="M12 8.7l3 1.7v3.4l-3 1.7-3-1.7v-3.4zM9 10.4l3 1.7 3-1.7M12 12.1v3.4" stroke-width="1.3"/></svg></div><div id="hot"></div><div id="hint">Drag ↑ to unlock · ↔ to spin</div>
+</head><body><div id="hud"><div id="fr"><i></i><i></i><i></i><i></i></div><div id="cap"><b>SLAYY SHOT</b><s>Body mist <i>/</i> 2-phase</s></div><div id="logo"><img src="logo_mix.webp" alt="DRIPPER"><i>3D</i></div><div id="s360"><svg viewBox="-0.63 -0.19 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M16.472 7.528A5 10 0 1 0 13 21.798"/><path d="M21.798 11A10 5 0 1 0 19 15.57"/><path d="M12 8.7l3 1.7v3.4l-3 1.7-3-1.7v-3.4zM9 10.4l3 1.7 3-1.7M12 12.1v3.4" stroke-width="1.3"/></svg></div><div id="hot"><span id="hotT"></span></div><div id="hint">Drag ↑ to unlock · ↔ to spin</div>
 <div id="bar"><div id="meta"><div id="segs"><b></b><b></b><b></b><b></b><b></b></div><div id="stepLbl"></div></div>
 <button class="sk ghost" id="bBox" aria-label="상자로 돌아가기"><span>↺ Box</span></button><button class="sk" id="bPrev" aria-label="이전 단계"><span>‹</span></button><button class="sk go" id="bNext" aria-label="다음 단계"><span>Unlock ›</span></button></div></div>
 <script type="module">
@@ -212,7 +213,7 @@ function toBox(){ if(!introOn){ introOn=true; boxG.visible=true; introT=END; mix
 const bPrev=document.getElementById('bPrev'), bNext=document.getElementById('bNext'), bBox=document.getElementById('bBox'), stepLbl=document.getElementById('stepLbl');
 bPrev.onclick=()=>{ if(!introOn){ toBox(); goal=STOPS[3]; } else stepTo(-1); }; bNext.onclick=()=>stepTo(+1); bBox.onclick=toBox;
 const segs=[...document.querySelectorAll('#segs b')], hint=document.getElementById('hint'), s360=document.getElementById('s360'); let uiKey='', spun=false;
-function ui(){ const i=introOn?stepIdx():4, k=i+'|'+introOn+'|'+didSpray; bBox.classList.toggle('hl',didSpray&&!introOn); if(introT>0.05) hint.style.opacity=0; s360.style.opacity=introOn&&introT<1.45&&!spun?1:0; if(k===uiKey) return; uiKey=k;
+function ui(){ const i=introOn?stepIdx():4, k=i+'|'+introOn+'|'+didSpray; bBox.classList.toggle('hl',didSpray&&!introOn); bNext.classList.toggle('hl',introOn&&!auto&&!drag&&goal<END&&Math.abs(goal-introT)<1e-3&&performance.now()/1000-lastAct>IDLE); if(introT>0.05) hint.style.opacity=0; s360.style.opacity=introOn&&introT<1.45&&!spun?1:0; if(k===uiKey) return; uiKey=k;
   stepLbl.innerHTML='<em>0'+(i+1)+'/05</em>'+STEP_NM[i]; segs.forEach((b,j)=>b.className=j<i?'on':j===i?'now':'');
   bPrev.disabled=introOn&&i===0; bNext.disabled=!introOn; bNext.style.display=introOn?'':'none'; bNext.firstChild.textContent=i===0?'Unlock ›':'Next ›'; bBox.style.display=i>0?'':'none'; }
 function tap(e){
@@ -237,8 +238,8 @@ el.addEventListener('pointermove',e=>{ if(!drag) return;
 
 const G=9.81, W=Math.sqrt(G*(1.841/R_IN)*Math.tanh(1.841/R_IN*(FILL-Y0))), ZETA=0.06;
 const sl=new THREE.Vector2(), sV=new THREE.Vector2(), aS=new THREE.Vector3(), vPrev=new THREE.Vector3(), qW=new THREE.Quaternion(); let cPrev=null;
-let mix=0, auto=true, autoT=0, vis=!EMB, lastAct=0, didMix=false, didSpray=false, wob=0, gCap=0, gNoz=0; const hot=document.getElementById('hot'), hv=new THREE.Vector3(), hb=new THREE.Box3();
-if(EMB) new IntersectionObserver(e=>{vis=e[0].intersectionRatio>0.6;},{threshold:[0,0.6,1]}).observe(el);
+let mix=0, auto=true, autoT=0, vis=!EMB, lastAct=0, didMix=false, didSpray=false, wob=0, gCap=0, gNoz=0; const IDLE=5, HOT_NM=['Tap cap',COARSE?'Swipe to shake':'Drag to shake','Tap to spray'], hotT=document.getElementById('hotT'), hot=document.getElementById('hot'), hv=new THREE.Vector3(), hb=new THREE.Box3();
+if(EMB) new IntersectionObserver(e=>{vis=e[0].intersectionRatio>0.9; autoT=0;},{threshold:Array.from({length:21},(_,i)=>i/20)}).observe(el);
 document.getElementById('bar').addEventListener('pointerdown',()=>{auto=false;lastAct=performance.now()/1000;});
 window.dbg.setMix=v=>{mix=v;}; window.dbg.setYaw=v=>{yaw=v;vYaw=0;};
 const clock=new THREE.Clock();
@@ -252,7 +253,7 @@ const loop=()=>{
   yaw+=vYaw*dt; tilt=THREE.MathUtils.clamp(tilt+vTilt*dt,-0.6,0.6);
   if(drag){ vYaw*=Math.pow(0.0005,dt); vTilt*=Math.pow(0.0005,dt); }
   pivot.rotation.set(tilt,yaw,wob,'YXZ');
-  if(introOn){ if(auto&&vis&&cap&&boxTex.image){ autoT+=dt; if(autoT>1.0){ auto=false; goal=END; } } if(cap&&boxTex.image&&!drag){ const d=goal-introT; introT+=Math.sign(d)*Math.min(Math.abs(d),dt); } const s=(a,b)=>THREE.MathUtils.smoothstep(introT,a,b), up=s(1.6,2.15), rot=s(1.85,2.45);
+  if(introOn){ if(auto&&vis&&cap&&boxTex.image){ autoT+=dt; if(autoT>0.8){ auto=false; goal=END; } } if(cap&&boxTex.image&&!drag){ const d=goal-introT; introT+=Math.sign(d)*Math.min(Math.abs(d),dt); } const s=(a,b)=>THREE.MathUtils.smoothstep(introT,a,b), up=s(1.6,2.15), rot=s(1.85,2.45);
     if(introT>1.5&&!drag){ vYaw=0; const y0=0.45+Math.round((yaw-0.45)/(2*Math.PI))*2*Math.PI; yaw+=(y0-yaw)*(1-Math.exp(-dt/0.12)); } tilt*=Math.exp(-dt/0.12); pivot.rotation.set(0,yaw,-Math.PI/2*(1-rot),'YXZ'); bottle.rotation.y=SPIN*(1-rot); pivot.position.y=BOX_Y-mm(0.6)+(0.062-BOX_Y+mm(0.6))*up;
     boxG.rotation.y=yaw; boxG.position.y=BOX_Y-BY/2; hinge.rotation.x=-1.95*s(0.25,0.85); flapH.rotation.z=1.95*s(0.8,1.4); tabG.rotation.z=-Math.PI/2*(1-s(0.8,1.4)); dustH.rotation.z=-1.65*s(1.45,1.7); slitTab.visible=flapH.rotation.z<0.03;
     bShadow.material.opacity=0.6*(1-s(1.6,1.95)); if(introT>=2.45&&!kick&&goal>introT-0.01){ kick=1; sV.x+=W*0.2; } if(introT<2.4) kick=0; gShadow.material.opacity=0.7*(1-s(2.1,2.8));
@@ -322,9 +323,9 @@ const loop=()=>{
   U.uMid.value.copy(bottle.localToWorld(tmp.set(0,SPLIT,0)));
   if(introOn&&introT<2.45){ const w=1-Math.abs(vUp.set(0,1,0).applyQuaternion(bottle.getWorldQuaternion(qW)).y); bottle.localToWorld(vC.set(0,(Y0+Y1)/2,0));
     U.uN.value.set(0,1,0); U.uTop.value.lerp(tmp.copy(vC).setY(vC.y+H_TOP),w); U.uMid.value.lerp(tmp.copy(vC).setY(vC.y+H_MID),w); }
-  { const idle=performance.now()/1000-lastAct, st=didSpray?-1:!capOpen?0:!didMix?1:2, on=!introOn&&st>=0&&idle>1.2&&press<=0&&!mistOn&&!drag&&(capT===0||capT===1);
-    const c=on?(idle-1.2)%2.6:9, p=c<0.9?Math.abs(Math.sin(Math.PI*c/0.45))*(c<0.45?1:0.6):0;
-    gCap=st===0?p:0; gNoz=st===2?p:0; wob=on&&st===1&&c<1.1?0.17*Math.sin(c*2*Math.PI*3)*(1-c/1.1):wob*0.8; hot.style.opacity=on?1:0;
+  { const idle=performance.now()/1000-lastAct, st=didSpray?-1:!capOpen?0:!didMix?1:2, on=!introOn&&st>=0&&idle>IDLE&&press<=0&&!mistOn&&!drag&&(capT===0||capT===1);
+    const c=on?(idle-IDLE)%2.6:9, p=c<0.9?Math.abs(Math.sin(Math.PI*c/0.45))*(c<0.45?1:0.6):0;
+    gCap=st===0?p:0; gNoz=st===2?p:0; wob=on&&st===1&&c<1.1?0.17*Math.sin(c*2*Math.PI*3)*(1-c/1.1):wob*0.8; hot.style.opacity=on?1:0; if(on) hotT.textContent=HOT_NM[st];
     if(on){ if(st===0){ hb.setFromObject(cap); hb.getCenter(hv); hv.y=hb.max.y; } else if(st===1) bottle.localToWorld(hv.set(0,(Y0+FILL)/2,0)); else nozzle.getWorldPosition(hv);
       hv.project(cam); hot.style.transform='translate('+((hv.x+1)/2*innerWidth)+'px,'+((1-hv.y)/2*innerHeight)+'px)'; } }
   ui(); r.render(scene,cam);
