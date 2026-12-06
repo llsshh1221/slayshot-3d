@@ -46,7 +46,7 @@ const scene = new THREE.Scene();
 const BG_LIGHT=new THREE.Color(0xe0e0e0), BG_DARK=new THREE.Color(0x242424); scene.background=BG_LIGHT.clone(); let bgK=0, bgHold=0;
 const cam = new THREE.PerspectiveCamera(30,1,0.01,10);
 cam.position.set(0,0.07,0.33); cam.lookAt(0,0.062,0);
-function size(){r.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();}
+let lw=0, lh=0; function size(){lw=innerWidth; lh=innerHeight; r.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();}
 addEventListener('resize',size); size();
 
 new RGBELoader().load('studio-strips-v6.hdr',t=>{t.mapping=THREE.EquirectangularReflectionMapping;scene.environment=t;});
@@ -240,13 +240,14 @@ const G=9.81, W=Math.sqrt(G*(1.841/R_IN)*Math.tanh(1.841/R_IN*(FILL-Y0))), ZETA=
 const sl=new THREE.Vector2(), sV=new THREE.Vector2(), aS=new THREE.Vector3(), vPrev=new THREE.Vector3(), qW=new THREE.Quaternion(); let cPrev=null;
 let mix=0, auto=true, autoT=0, vis=!EMB, lastAct=0, didMix=false, didSpray=false, wob=0, gCap=0, gNoz=0; const IDLE=5, HOT_NM=['Tap cap',COARSE?'Swipe to shake':'Drag to shake','Tap to spray'], hotT=document.getElementById('hotT'), hot=document.getElementById('hot'), hv=new THREE.Vector3(), hb=new THREE.Box3();
 let host=false; if(EMB){ new IntersectionObserver(e=>{ if(host) return; vis=e[0].intersectionRatio>0.9; autoT=0;},{threshold:Array.from({length:21},(_,i)=>i/20)}).observe(el);
-  addEventListener('message',e=>{ const d=e.data; if(e.source!==parent||!d||d.d3!=='pos') return; host=true; vis=!!d.s&&d.v>0.85&&Math.abs(d.c-0.5)<0.3; if(!d.s) autoT=0; }); }
+  addEventListener('message',e=>{ const d=e.data; if(e.source!==parent||!d) return; if(d.d3==='dbg'){ parent.postMessage({d3dbg:{introT,goal,auto,autoT,vis,host,iw:innerWidth,ih:innerHeight,cw:r.domElement.width}},'*'); return; } if(d.d3!=='pos') return; host=true; vis=!!d.s&&d.v>0.85&&Math.abs(d.c-0.5)<0.3; if(!d.s) autoT=0; }); }
 document.getElementById('bar').addEventListener('pointerdown',()=>{auto=false;lastAct=performance.now()/1000;});
 window.dbg.setMix=v=>{mix=v;}; window.dbg.setYaw=v=>{yaw=v;vYaw=0;};
 const clock=new THREE.Clock();
 const up=new THREE.Vector3(0,1,0), tmp=new THREE.Vector3();
 let FIX=0;
 const loop=()=>{
+  if(innerWidth!==lw||innerHeight!==lh) size();
   const raw=FIX||clock.getDelta(), dt=Math.min(Math.max(raw,0.001),0.05);
   if(raw>0.1){ cPrev=null; vPrev.set(0,0,0); aS.set(0,0,0); }
   if(!drag){ vYaw*=Math.pow(0.12,dt); vTilt=-tilt*6; }
