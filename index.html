@@ -230,6 +230,7 @@ let yaw=0.45, tilt=0, vYaw=0, vTilt=0, drag=false, px=0, py=0;
 const el=r.domElement; const EMB=window.self!==window.top, COARSE=matchMedia('(pointer:coarse)').matches;
 if(EMB){ el.style.touchAction='pan-y'; if(COARSE) hint.textContent='Drag ↔ to spin · Tap to unlock'; }
 el.addEventListener('pointercancel',()=>{drag=false;});
+let grab=false; if(EMB){ el.addEventListener('touchstart',e=>{ grab=false; if(introOn||e.touches.length!==1) return; const t=e.touches[0], b=el.getBoundingClientRect(); ndc.set((t.clientX-b.left)/b.width*2-1,-(t.clientY-b.top)/b.height*2+1); ray.setFromCamera(ndc,cam); grab=ray.intersectObjects(pivot.children,true).some(h=>h.object.visible); },{passive:true}); el.addEventListener('touchmove',e=>{ if(grab) e.preventDefault(); },{passive:false}); el.addEventListener('touchend',()=>{grab=false;}); }
 let scrub0=0, axis=''; el.addEventListener('pointerdown',e=>{auto=false;lastAct=performance.now()/1000;drag=true;axis='';scrub0=introT;downX=e.clientX;downY=e.clientY;px=e.clientX;py=e.clientY;el.setPointerCapture(e.pointerId);el.style.cursor='grabbing';});
 el.addEventListener('pointerup',e=>{drag=false;el.style.cursor='grab'; if(introOn&&axis==='v'){ const dir=Math.sign(introT-scrub0); let best=STOPS[0]; for(const v of STOPS){ if(dir>0?v>=introT-0.05:v<=introT+0.05){ best=v; if(dir>0) break; } } goal=dir===0?goal:best; } if(Math.hypot(e.clientX-downX,e.clientY-downY)<6){ vYaw=0; tap(e);} });
 el.addEventListener('pointermove',e=>{ if(!drag) return;
