@@ -218,7 +218,7 @@ const segs=[...document.querySelectorAll('#segs b')], hint=document.getElementBy
 function ui(){ const i=introOn?stepIdx():4, k=i+'|'+introOn+'|'+didSpray; bBox.classList.toggle('hl',didSpray&&!introOn); bNext.classList.toggle('hl',introOn&&!auto&&!drag&&goal<END&&Math.abs(goal-introT)<1e-3&&performance.now()/1000-lastAct>IDLE); if(introT>0.05) hint.style.opacity=0; s360.style.opacity=introOn&&introT<1.45&&!spun?1:0; if(k===uiKey) return; uiKey=k;
   stepLbl.innerHTML='<em>0'+(i+1)+'/05</em>'+STEP_NM[i]; segs.forEach((b,j)=>b.className=j<i?'on':j===i?'now':'');
   bPrev.disabled=introOn&&i===0; bNext.disabled=!introOn; bNext.style.display=introOn?'':'none'; bNext.firstChild.textContent=i===0?'Unlock ›':'Next ›'; bBox.style.display=i>0?'':'none'; }
-function tap(e){
+function tap(e){ auto=false;
   const b=el.getBoundingClientRect(); ndc.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);
   ray.setFromCamera(ndc,cam);
   const hit=ray.intersectObjects(pivot.children,true).find(h=>h.object.visible);
@@ -233,9 +233,9 @@ const el=r.domElement; const EMB=window.self!==window.top, COARSE=matchMedia('(p
 if(EMB){ el.style.touchAction='pan-y'; if(COARSE) hint.textContent='Drag ↔ to spin · Tap to unlock'; }
 el.addEventListener('pointercancel',()=>{drag=false;});
 let grab=false; if(EMB){ el.addEventListener('touchstart',e=>{ grab=false; if(introOn||e.touches.length!==1) return; const t=e.touches[0], b=el.getBoundingClientRect(); ndc.set((t.clientX-b.left)/b.width*2-1,-(t.clientY-b.top)/b.height*2+1); ray.setFromCamera(ndc,cam); grab=ray.intersectObjects(pivot.children,true).some(h=>h.object.visible); },{passive:true}); el.addEventListener('touchmove',e=>{ if(grab) e.preventDefault(); },{passive:false}); el.addEventListener('touchend',()=>{grab=false;}); }
-let scrub0=0, axis=''; el.addEventListener('pointerdown',e=>{auto=false;lastAct=performance.now()/1000;drag=true;axis='';scrub0=introT;downX=e.clientX;downY=e.clientY;px=e.clientX;py=e.clientY;el.setPointerCapture(e.pointerId);el.style.cursor='grabbing';});
+let scrub0=0, axis=''; el.addEventListener('pointerdown',e=>{lastAct=performance.now()/1000;drag=true;axis='';scrub0=introT;downX=e.clientX;downY=e.clientY;px=e.clientX;py=e.clientY;el.setPointerCapture(e.pointerId);el.style.cursor='grabbing';});
 el.addEventListener('pointerup',e=>{drag=false;el.style.cursor='grab'; if(introOn&&axis==='v'){ const dir=Math.sign(introT-scrub0); let best=STOPS[0]; for(const v of STOPS){ if(dir>0?v>=introT-0.05:v<=introT+0.05){ best=v; if(dir>0) break; } } goal=dir===0?goal:best; } if(Math.hypot(e.clientX-downX,e.clientY-downY)<6){ vYaw=0; tap(e);} });
-el.addEventListener('pointermove',e=>{ if(!drag) return;
+el.addEventListener('pointermove',e=>{ if(!drag) return; if(e.pointerType!=='touch'||Math.abs(e.clientX-downX)>Math.abs(e.clientY-downY)+6) auto=false;
   const dx=(e.clientX-px)*0.012, dy=(e.clientY-py)*0.008; if(introOn){ if(!axis&&Math.hypot(e.clientX-downX,e.clientY-downY)>6) axis=Math.abs(e.clientX-downX)>Math.abs(e.clientY-downY)?'h':'v'; if(axis==='v'){ introT=THREE.MathUtils.clamp(introT-(e.clientY-py)*0.006,0,END-0.01); goal=introT; } else if(axis==='h'){ vYaw=dx*60; spun=true; } px=e.clientX; py=e.clientY; return; } px=e.clientX; py=e.clientY;
   vYaw=dx*60; vTilt=dy*60; });
 
@@ -243,7 +243,7 @@ const G=9.81, W=Math.sqrt(G*(1.841/R_IN)*Math.tanh(1.841/R_IN*(FILL-Y0))), ZETA=
 const sl=new THREE.Vector2(), sV=new THREE.Vector2(), aS=new THREE.Vector3(), vPrev=new THREE.Vector3(), qW=new THREE.Quaternion(); let cPrev=null;
 let mix=0, auto=true, autoT=0, vis=!EMB, lastAct=0, didMix=false, didSpray=false, wob=0, gCap=0, gNoz=0; const IDLE=5, BOX_NM=['Tap to open','Tap to unlock','Tap to unbox','Tap to lift out'], HOT_NM=['Tap cap',COARSE?'Swipe to shake':'Drag to shake','Tap to spray'], hotT=document.getElementById('hotT'), hot=document.getElementById('hot'), hv=new THREE.Vector3(), hb=new THREE.Box3();
 let host=false; if(EMB){ new IntersectionObserver(e=>{ if(host) return; vis=e[0].intersectionRatio>0.9; autoT=0;},{threshold:Array.from({length:21},(_,i)=>i/20)}).observe(el);
-  addEventListener('message',e=>{ const d=e.data; if(e.source!==parent||!d) return; if(d.d3==='dbg'){ parent.postMessage({d3dbg:{introT,goal,auto,autoT,vis,host,iw:innerWidth,ih:innerHeight,cw:r.domElement.width}},'*'); return; } if(d.d3!=='pos') return; host=true; vis=!!d.s&&d.v>0.85&&Math.abs(d.c-0.5)<0.22; if(!d.s) autoT=0; }); }
+  addEventListener('message',e=>{ const d=e.data; if(e.source!==parent||!d) return; if(d.d3==='dbg'){ parent.postMessage({d3dbg:{introT,goal,auto,autoT,vis,host,iw:innerWidth,ih:innerHeight,cw:r.domElement.width}},'*'); return; } if(d.d3!=='pos') return; host=true; vis=!!d.s&&d.v>0.75&&Math.abs(d.c-0.5)<0.3; if(!d.s) autoT=0; }); }
 document.getElementById('bar').addEventListener('pointerdown',()=>{auto=false;lastAct=performance.now()/1000;});
 window.dbg.setMix=v=>{mix=v;}; window.dbg.setYaw=v=>{yaw=v;vYaw=0;};
 const clock=new THREE.Clock();
