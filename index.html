@@ -50,7 +50,7 @@ const bgQ=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
   vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.9999,1.);}`,
   fragmentShader:`uniform vec3 uBg;uniform float uAsp;varying vec2 vU;void main(){ vec2 q=vec2((vU.x-.5)*uAsp,vU.y-.46); float glow=exp(-dot(q,q)*5.5), vig=smoothstep(.35,1.05,length(vec2((vU.x-.5)*1.15,(vU.y-.5)*.9))*1.4);
     float fl=1.-smoothstep(.2,.42,vU.y), top=smoothstep(.55,1.,vU.y);
-    vec3 c=uBg*(1.+.16*glow+.05*fl-.05*top-.2*vig); c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
+    float hz=exp(-pow((vU.y-.3)/.06,2.)); vec3 c=uBg*(1.+.26*glow+.09*fl-.12*top-.34*vig-.05*hz); c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`})); bgQ.frustumCulled=false; bgQ.renderOrder=-1e9; scene.add(bgQ);
@@ -192,7 +192,7 @@ const gShadow=new THREE.Mesh(shGeo,new THREE.MeshBasicMaterial({map:TL.load('box
 const bShadow=new THREE.Mesh(shGeo,new THREE.MeshBasicMaterial({map:TL.load('box_shadow_c.png'),transparent:true,depthWrite:false,opacity:0.6})); bShadow.scale.set(0.137/0.72,1,0.0625/0.44); bShadow.position.y=mm(0.3); boxG.add(bShadow);
 
 const bsT=TL.load('bottle_shadow.png'), pAmb=new THREE.Mesh(shGeo,new THREE.MeshBasicMaterial({map:bsT,transparent:true,depthWrite:false,opacity:0})), pCon=new THREE.Mesh(shGeo,pAmb.material.clone());
-pAmb.position.y=mm(0.1); pCon.position.y=mm(0.2); scene.add(pAmb,pCon); const sc0=new THREE.Vector3(), sU=new THREE.Vector3(), sQ=new THREE.Quaternion();
+pAmb.position.y=-0.012; let hovK=0, hovT=0, hovL=0; pCon.position.y=mm(0.2); scene.add(pAmb,pCon); const sc0=new THREE.Vector3(), sU=new THREE.Vector3(), sQ=new THREE.Quaternion();
 const segH=f=>{ let a=-R_IN,b=R_IN; for(let i=0;i<40;i++){ const y=(a+b)/2, t=2*Math.acos(-y/R_IN); ((t-Math.sin(t))/(2*Math.PI)<f)?a=y:b=y; } return (a+b)/2; };
 const H_TOP=segH((FILL-Y0)/(Y1-Y0)), H_MID=segH((SPLIT-Y0)/(Y1-Y0)), vUp=new THREE.Vector3(), vC=new THREE.Vector3();
 const STOPS=[0,0.85,1.45,2.45,2.85], STEP_NM=['Sealed','Lid open','Unlock your drip','Unbox','Tap cap · spray'], END=2.85; let goal=0, kick=0, introOn=true, introT=0, SPIN=-1.12;
@@ -298,10 +298,11 @@ const loop=()=>{
     bShadow.material.opacity=0.6*(1-s(2.1,2.8)); if(introT>=2.45&&!kick&&goal>introT-0.01){ kick=1; sV.x+=W*0.2; } if(introT<2.4) kick=0; gShadow.material.opacity=0.7*(1-s(2.1,2.8));
     boxMats.forEach(m=>m.opacity=1-s(2.1,2.8));
     if(introT>=END-1e-4&&goal>=END&&!drag){ introOn=false; bottle.rotation.y=0; boxG.visible=false; pivot.position.y=PIV; cPrev=null; lastAct=performance.now()/1000-0.6; } }
+  if(!introOn){ hovK=Math.min(1,hovK+dt*0.7); hovT+=dt; hovL=0.012*hovK*hovK*(3-2*hovK); pivot.position.y=PIV+hovL+hovK*0.0022*Math.sin(hovT*1.9); } else { hovK=0; hovL=0; }
   pivot.updateMatrixWorld(true);
   { const k=introOn?THREE.MathUtils.smoothstep(introT,2.4,2.85):1; bottle.localToWorld(sc0.set(0,0,0)); sU.set(0,1,0).applyQuaternion(bottle.getWorldQuaternion(sQ)); const lean=Math.sqrt(Math.max(0,1-sU.y*sU.y)), h=Math.max(0,sc0.y-0.0295*lean);
-    pCon.position.x=sc0.x; pCon.position.z=sc0.z; pCon.scale.set(0.085,1,0.085); pCon.material.opacity=0.75*k*Math.exp(-h/0.004);
-    pAmb.position.x=sc0.x+sU.x*0.03; pAmb.position.z=sc0.z+sU.z*0.03-0.004; pAmb.scale.set(0.19+Math.abs(sU.x)*0.08,1,0.16+Math.abs(sU.z)*0.08); pAmb.material.opacity=0.32*k*Math.exp(-h/0.04); }
+    pCon.position.x=sc0.x; pCon.position.z=sc0.z; pCon.scale.set(0.085,1,0.085); pCon.visible=false;
+    const lift=sc0.y-pAmb.position.y; pAmb.position.x=sc0.x+sU.x*0.03; pAmb.position.z=sc0.z+sU.z*0.03-0.004; pAmb.scale.set(0.12+lift*2.2+Math.abs(sU.x)*0.06,1,0.1+lift*1.8+Math.abs(sU.z)*0.06); pAmb.material.opacity=k*0.55/(1+lift*45); }
   const q=bottle.getWorldQuaternion(qW), qi=qW.clone().invert();
   const cNow=bottle.localToWorld(tmp.set(0,(Y0+FILL)/2,0)).clone();
   if(!cPrev){ cPrev=cNow.clone(); vPrev.set(0,0,0); }
@@ -339,7 +340,7 @@ const loop=()=>{
     pPos[i*3]+=pVel[i*3]*dt; pPos[i*3+1]+=pVel[i*3+1]*dt; pPos[i*3+2]+=pVel[i*3+2]*dt;
     if(sk){ pSize[i]=pBase[i]; pAlpha[i]=0.3*(1-THREE.MathUtils.smoothstep(age,0.2,0.8)); }
     else { pSize[i]=0.002+0.045*(1-Math.exp(-age/0.35)); pAlpha[i]=0.14*Math.min(age/0.01,1)*(1-THREE.MathUtils.smoothstep(age,0.1,1.1)); } }
-  camHold=Math.max(camHold-dt,0); camK+=((camHold>0?1:0)-camK)*(1-Math.exp(-dt/0.35)); cam.position.set(-0.045*camK,CY+0.02*camK,CZ+0.3*camK); cam.lookAt(-0.045*camK,PIV+0.02*camK,0);
+  camHold=Math.max(camHold-dt,0); camK+=((camHold>0?1:0)-camK)*(1-Math.exp(-dt/0.35)); cam.position.set(-0.045*camK,CY+hovL*0.5+0.02*camK,CZ+0.3*camK); cam.lookAt(-0.045*camK,PIV+hovL*0.5+0.02*camK,0);
   if(introOn){ const k=1-THREE.MathUtils.smoothstep(introT,1.45,2.75), d=Math.max(0.42,0.095*BXS/(Math.tan(Math.PI/12)*cam.aspect));
     cam.position.lerp(tmp.set(0,BOX_Y+d*0.64,d*0.77),k); cam.lookAt(0,PIV+(BOX_Y-PIV)*k,0); }
   bgHold=Math.max(bgHold-dt,0); { const tg=bgHold>0?1:0; bgK+=(tg-bgK)*(1-Math.exp(-dt/(tg?0.15:0.6))); scene.background.lerpColors(BG_LIGHT,BG_DARK,bgK); document.body.classList.toggle('dark',bgK>0.5); }
