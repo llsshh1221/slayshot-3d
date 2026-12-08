@@ -47,15 +47,21 @@ let ready=false; THREE.DefaultLoadingManager.onLoad=()=>{ if(ready) return; read
 const scene = new THREE.Scene();
 const BG_LIGHT=new THREE.Color(0xe0e0e0), BG_DARK=new THREE.Color(0x242424); scene.background=BG_LIGHT.clone(); let bgK=0, bgHold=0;
 const cam = new THREE.PerspectiveCamera(30,1,0.01,10);
-cam.position.set(0,0.07,0.33); cam.lookAt(0,0.062,0);
+const PIV=0.0686, CZ=0.36, CY=PIV+0.008; cam.position.set(0,CY,CZ); cam.lookAt(0,PIV,0);
 let lw=0, lh=0; function size(){lw=innerWidth; lh=innerHeight; r.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();}
 addEventListener('resize',size); size();
 
-new RGBELoader().load('studio-strips-v6.hdr',t=>{t.mapping=THREE.EquirectangularReflectionMapping;scene.environment=t;});
+let boxMats=[];
+new RGBELoader().load('studio-strips-v6.hdr',t=>{t.mapping=THREE.EquirectangularReflectionMapping; boxMats.forEach(m=>{m.envMap=t; m.needsUpdate=true;});});
+{ const es=new THREE.Scene(); es.background=new THREE.Color().setScalar(0.004);
+  for(const [p,w,h,k] of [[[-4,2,0.6],3.5,5,2.1],[[-1.7,0.7,-0.6],0.7,3,20],[[1.7,0.7,-0.5],0.7,3,22],[[3,0.4,3],3,3,0.5],[[0.5,1.2,4.5],5,5,0.35],[[0,4,0.2],1.5,1.5,1.05]]){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color().setScalar(k),side:THREE.DoubleSide})); m.position.set(...p); m.lookAt(0,0,0); es.add(m); }
+  scene.environment=new THREE.PMREMGenerator(r).fromScene(es,0.02).texture; }
+const grainTex=(()=>{ const N=256,d=new Uint8Array(N*N*4); for(let i=0;i<N*N;i++){ d[i*4]=d[i*4+1]=d[i*4+2]=128+((Math.random()+Math.random()+Math.random())/3-0.5)*255; d[i*4+3]=255; } const t=new THREE.DataTexture(d,N,N); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(12,12); t.magFilter=THREE.LinearFilter; t.needsUpdate=true; return t; })();
 
-const pivot = new THREE.Group(); pivot.position.y=0.062; scene.add(pivot);
-const bottle = new THREE.Group(); bottle.position.y=-0.062; pivot.add(bottle);
-const R_IN = 0.0276, Y0 = 0.0025, Y1 = 0.081, FILL = 0.077, SPLIT = 0.047;
+const pivot = new THREE.Group(); pivot.position.y=PIV; scene.add(pivot);
+const bottle = new THREE.Group(); bottle.position.y=-PIV; pivot.add(bottle);
+const R_IN = 0.02933, Y0 = 0.00017, Y1 = 0.0878, FILL = 0.08302, SPLIT = 0.05758;
 
 const U = {uTop:{value:new THREE.Vector3()},uMid:{value:new THREE.Vector3()},uN:{value:new THREE.Vector3(0,1,0)},uEnv:{value:null},uMix:{value:0},uTime:{value:0},uLo:{value:0},uHi:{value:0}};
 U.uLo.value=SPLIT-Y0; U.uHi.value=FILL-SPLIT;
@@ -72,7 +78,7 @@ const liquidMat = new THREE.ShaderMaterial({
     float mid=dot(vW-uMid,uN);
     float bw=0.0012+uMix*0.035;
     float w=smoothstep(-bw,bw,mid);
-    vec3 dark=vec3(0.006,0.005,0.004), milk=vec3(1.35,1.32,1.24), mud=vec3(0.30,0.26,0.22);
+    vec3 dark=vec3(0.006,0.005,0.004), milk=vec3(1.32,1.13,1.08), mud=vec3(0.30,0.26,0.22);
     float mm=smoothstep(0.35,1.,uMix);
     float sw=0.6*vn(vP*vec3(220.,110.,220.)+vec3(0.,uTime*0.25,uTime*0.15))+0.4*vn(vP*600.+uTime*0.3);
     vec3 base=mix(mix(dark,milk,w),mud*mix(0.8,1.18,sw),mm);
@@ -97,42 +103,55 @@ const liquidMat = new THREE.ShaderMaterial({
 const liquid = new THREE.Mesh(new THREE.CylinderGeometry(R_IN,R_IN,Y1-Y0,96,1,false),liquidMat);
 liquid.position.y=(Y0+Y1)/2; bottle.add(liquid);
 
-let cap=null, capY=0; let act=new THREE.Group(), nozzle=new THREE.Object3D(); const mm=v=>v/1000;
-const glass = new THREE.MeshPhysicalMaterial({color:0xf2f2f0,transparent:true,opacity:0.2,depthWrite:false,roughness:0.55,envMapIntensity:0.6});
-new GLTFLoader().load('slayshot-bottle-v6.glb',g=>{
-  const dec=new THREE.TextureLoader().load('decal_v8.png'); dec.flipY=false; dec.colorSpace=THREE.SRGBColorSpace;
+let cap=null, capY=0; let act=new THREE.Group(), nozzle=new THREE.Object3D(); const mm=v=>v/1000; const tmp=new THREE.Vector3();
+function edgeA(m,a0,a1,pw){ m.transparent=true; m.depthWrite=false; m.customProgramCacheKey=()=>'ea'+a0+a1+pw; m.onBeforeCompile=sh=>{ sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>','diffuseColor.a*=mix('+a0.toFixed(3)+','+a1.toFixed(3)+',pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),'+pw.toFixed(1)+'));\n#include <opaque_fragment>'); }; return m; }
+const glass = edgeA(new THREE.MeshPhysicalMaterial({color:0xc2c2c0,roughness:0.5,bumpMap:grainTex,bumpScale:0.15,specularIntensity:0.6,envMapIntensity:0.6}),0.25,0.4,3);
+const capMat = edgeA(new THREE.MeshPhysicalMaterial({color:0x6e6359,roughness:0.15,bumpMap:grainTex,bumpScale:0.08,specularIntensity:1,envMapIntensity:1.5,side:THREE.DoubleSide}),0.5,0.8,2);
+const airMat = new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+  vertexShader:`varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`uniform vec3 uTop,uN;varying vec3 vW;void main(){ if(dot(vW-uTop,uN)<=0.) discard; gl_FragColor=vec4(vec3(0.42,0.41,0.42),gl_FrontFacing?0.4:0.2);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`});
+const air = new THREE.Mesh(liquid.geometry,airMat); air.renderOrder=1;
+new GLTFLoader().load('slayshot-bottle-v7.glb',g=>{
+  const dec=new THREE.TextureLoader().load('decal_v10.webp?v=3'); dec.flipY=false; dec.colorSpace=THREE.SRGBColorSpace; dec.anisotropy=8;
   const cv=document.createElement('canvas'); cv.width=1024; cv.height=256; const cx=cv.getContext('2d');
   cx.fillStyle='#2a2a2a'; cx.fillRect(0,0,1024,256);
   [[0.08,40,'#ffffff'],[0.30,14,'#bbbbbb'],[0.47,26,'#ffffff'],[0.62,10,'#999999'],[0.80,34,'#eeeeee']].forEach(([u,w,c])=>{cx.fillStyle=c; cx.fillRect(u*1024-w/2,0,w,256);});
   const stripEnv=new THREE.CanvasTexture(cv); stripEnv.mapping=THREE.EquirectangularReflectionMapping; stripEnv.colorSpace=THREE.SRGBColorSpace;
-  const pm=new THREE.MeshPhysicalMaterial({color:0x050505,roughness:0.12,clearcoat:1,clearcoatRoughness:0.05,envMap:stripEnv,envMapIntensity:1.1});
-  const prof=[[0,86],[17.2,86],[17.5,86.3],[17.5,86.6],[17.5,96.8],[17.2,97.2],[16.6,97.3],[16.0,97.3],[16.3,97.6],[16.3,102.2],[16.0,102.5],[12.6,102.5],[12.6,110.0],[12.3,110.3],[11.5,110.3],[11.5,115.1],[11.2,115.4],[0,115.4]];
-  const head=new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r,y])=>new THREE.Vector2(mm(r),mm(y))),96),pm);
-  const AR=mm(8.6), AY0=mm(121.1-5.7), AY1=mm(131.2-5.7), DIP=mm(2.6);
-  const ag=new THREE.CylinderGeometry(AR,AR,AY1-AY0,96,6,false); ag.translate(0,(AY0+AY1)/2,0);
-  const pa=ag.attributes.position;
-  for(let i=0;i<pa.count;i++){ if(pa.getY(i)>AY1-1e-6){ const x=pa.getX(i)/AR, t=(1-pa.getZ(i)/AR)/2; pa.setY(i,AY1-DIP*t*t-mm(0.7)*t*(1-x*x)); } }
-  ag.computeVertexNormals();
-  head.add(act); act.add(new THREE.Mesh(ag,pm));
-  const tip=new THREE.Mesh(new THREE.CircleGeometry(mm(1.1),32),new THREE.MeshStandardMaterial({color:0x9aa0a6,roughness:0.5}));
-  tip.position.set(0,mm(128.2-5.7),AR+mm(0.03)); act.add(tip);
-  const ori=new THREE.Mesh(new THREE.CircleGeometry(mm(0.35),16),new THREE.MeshBasicMaterial({color:0x111111}));
-  ori.position.set(0,mm(128.2-5.7),AR+mm(0.05)); act.add(ori); act.add(nozzle); nozzle.position.set(0,mm(128.2-5.7),AR+mm(0.5));
-  bottle.add(head);
-  g.scene.traverse(o=>{ if(o.name==='pump'||o.name==='nozzle') o.visible=false; if(o.name==='collar') o.visible=false; if(o.name==='overcap'){ o.position.y-=mm(5.7); cap=o; capY=o.position.y; } });
-  g.scene.traverse(o=>{ if(o.isMesh && o.name.startsWith('shell')) o.material=glass; if(o.name==='print'){ dec.anisotropy=8; o.material.map=dec; o.material.needsUpdate=true; o.renderOrder=2; } });
+  const pm=new THREE.MeshPhysicalMaterial({color:0x121212,roughness:0.32,specularIntensity:1,envMap:stripEnv,envMapIntensity:3});
+  const M={}; g.scene.traverse(o=>{ if(o.isMesh) M[o.name]=o; });
+  M.liquid.removeFromParent(); M.liquid.updateMatrixWorld(); liquid.geometry=M.liquid.geometry.clone().applyMatrix4(M.liquid.matrixWorld); liquid.position.set(0,0,0); air.geometry=liquid.geometry; bottle.add(air);
+  ['head','collar','actuator'].forEach(n=>{ M[n].material=pm; });
+  M.tip.material=new THREE.MeshStandardMaterial({color:0x383836,roughness:0.5}); M.tip_hole.material=new THREE.MeshBasicMaterial({color:0x111111});
+  M.shell.material=glass; M.shell.renderOrder=3;
+  const decH=new THREE.TextureLoader().load('decal_h_v9.webp?v=1'); decH.flipY=false; decH.anisotropy=8;
+  M.print.material=new THREE.MeshPhysicalMaterial({map:dec,transparent:true,depthWrite:false,roughness:1,roughnessMap:decH,bumpMap:decH,bumpScale:0.12,envMapIntensity:1.25,clearcoat:0.2,clearcoatRoughness:0.12}); M.print.renderOrder=4; M.print_logo.visible=false;
+  M.overcap.material=capMat; M.overcap.renderOrder=5; cap=M.overcap; capY=cap.position.y;
+  g.scene.updateMatrixWorld(true); M.head.parent.add(act); ['actuator','tip','tip_hole'].forEach(n=>act.attach(M[n]));
+  const tb=new THREE.Box3().setFromObject(M.tip); tb.getCenter(tmp); nozzle.position.set(0,tmp.y,tb.max.z+mm(0.5)); act.add(nozzle);
   bottle.add(g.scene);
+  const mk=f=>{ const c=document.createElement('canvas'); c.width=c.height=512; f(c.getContext('2d'),256); return c; };
+  const bcol=mk((x,C)=>{ const g=x.createRadialGradient(C,C,0,C,C,C); [[0,'rgb(42,27,21)'],[.7,'rgb(36,23,18)'],[.86,'rgb(40,30,27)'],[.96,'rgb(95,85,82)'],[1,'rgb(150,145,142)']].forEach(([o,c])=>g.addColorStop(o,c)); x.fillStyle=g; x.fillRect(0,0,512,512); });
+  const bh=mk((x,C)=>{ x.fillStyle='#808080'; x.fillRect(0,0,512,512); const g=x.createRadialGradient(C,C,0,C,C,C); [[0,'#ffffff'],[.035,'#d0d0d0'],[.07,'#707070'],[.66,'#7a7a7a'],[.72,'#9a9a9a'],[.78,'#808080'],[1,'#808080']].forEach(([o,c])=>g.addColorStop(o,c)); x.fillStyle=g; x.fillRect(0,0,512,512); });
+  const bt=new THREE.CanvasTexture(bcol); bt.colorSpace=THREE.SRGBColorSpace; bt.anisotropy=8; const bb=new THREE.CanvasTexture(bh);
+  const base=new THREE.Mesh(new THREE.CircleGeometry(mm(26.8),96).rotateX(Math.PI/2),new THREE.MeshPhysicalMaterial({map:bt,bumpMap:bb,bumpScale:3,roughness:0.25,clearcoat:1,clearcoatRoughness:0.08,specularIntensity:1,envMap:stripEnv,envMapIntensity:3.5}));
+  base.position.y=mm(0.08); base.renderOrder=2; bottle.add(base);
 });
 
 const BX=mm(134), BY=mm(60.5), BZ=mm(60), LT=mm(0.5), BOX_Y=-0.05;
 const TL=new THREE.TextureLoader(), boxTex=TL.load('box_tex.webp?v=6'), boxMask=TL.load('box_mask.webp?v=6'); boxMask.anisotropy=8; boxTex.colorSpace=THREE.SRGBColorSpace; boxTex.anisotropy=8;
 const UVR={A:[0.0000,0.7500,0.5000,0.2500],C:[0.5000,0.7500,0.5000,0.2500],E:[0.0000,0.5041,0.5000,0.2459],Ai:[0.5000,0.5000,0.5000,0.2500],Ei:[0.0000,0.2541,0.5000,0.2459],R:[0.5000,0.2725,0.4828,0.2275],B:[0.0000,0.0000,0.2239,0.2500],D:[0.2239,0.0000,0.2239,0.2500],Bi:[0.4478,0.0000,0.2239,0.2500],Di:[0.6716,0.0000,0.2239,0.2500]};
 function boxGeo(x,y,z,f){ const g=new THREE.BoxGeometry(x,y,z), uv=g.attributes.uv; f.forEach((k,i)=>{ if(!UVR[k]) return; const [u0,v0,w,h]=UVR[k]; for(let j=i*4;j<i*4+4;j++) uv.setXY(j,u0+uv.getX(j)*w,v0+uv.getY(j)*h); }); return g; }
-const bPrint=new THREE.MeshStandardMaterial({map:boxTex,roughnessMap:boxMask,metalnessMap:boxMask,bumpMap:boxMask,bumpScale:1.5,roughness:1,metalness:1,envMapIntensity:0.6,transparent:true}),
+const bPrint=new THREE.MeshStandardMaterial({map:boxTex,roughnessMap:boxMask,metalnessMap:boxMask,bumpMap:boxMask,bumpScale:1.0,roughness:1,metalness:1,envMapIntensity:1.7,transparent:true}),
   bDark=new THREE.MeshStandardMaterial({color:0x222121,roughness:0.78,transparent:true}),
-  bSnake=new THREE.MeshStandardMaterial({map:boxTex,roughness:0.8,transparent:true}), bInner=bSnake.clone(), boxMats=[bPrint,bDark,bSnake,bInner];
+  bSnake=new THREE.MeshStandardMaterial({map:boxTex,roughness:0.8,transparent:true}), bInner=bSnake.clone(); boxMats.push(bPrint,bDark,bSnake,bInner);
 bInner.side=THREE.BackSide;
-const boxG=new THREE.Group(); scene.add(boxG);
+const boxShade=(m,k,foil,gm)=>{ m.customProgramCacheKey=()=>'bx'+k+gm; m.onBeforeCompile=sh=>{ sh.fragmentShader=sh.fragmentShader.replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+
+  'diffuseColor.rgb=pow(diffuseColor.rgb,vec3('+gm.toFixed(2)+'))*'+k.toFixed(2)+';\n'+(foil?'vec4 mk=texture2D(metalnessMap,vMetalnessMapUv); float fo=mk.b*clamp((sampledDiffuseColor.r-sampledDiffuseColor.g)*8.,0.,1.); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.5,0.004,0.01),fo);\n':'')); }; };
+boxShade(bPrint,1,true,1); boxShade(bSnake,1.1,false,1.6); boxShade(bInner,1.0,false,1.6); bSnake.roughness=0.45; bInner.roughness=0.26; bSnake.envMapIntensity=0.6; bInner.envMapIntensity=1.3;
+const BXS=(0.1371/2+mm(0.3))/0.067; const boxG=new THREE.Group(); boxG.scale.setScalar(BXS); scene.add(boxG);
 const body=new THREE.Mesh(boxGeo(BX,BY-LT,BZ,['D','B','','','C','A']),[bPrint,bPrint,new THREE.MeshBasicMaterial({visible:false}),bDark,bPrint,bPrint]); body.position.y=(BY-LT)/2; boxG.add(body);
 const inner=new THREE.Mesh(boxGeo(BX,BY-LT,BZ,['Di','Bi','Ai','Ai','Ai','Ai']),bInner); inner.position.y=(BY-LT)/2; boxG.add(inner);
 const hinge=new THREE.Group(); hinge.position.set(0,BY-LT,-BZ/2); boxG.add(hinge);
@@ -150,15 +169,14 @@ const tuck=new THREE.Mesh(new THREE.ExtrudeGeometry(tuckS,{depth:mm(0.4),bevelEn
 const flapH=new THREE.Group(); flapH.position.set(-BX/2,BY-LT-mm(0.05),0); boxG.add(flapH);
 const FL=133.6, FW=28.5, FB=29.9;
 const flap=new THREE.Mesh(slab([[0,-FB],[2.6,-FW],[FL-3,-FW],[FL,-FW+3,[FL,-FW]],[FL,FW-3],[FL-3,FW,[FL,FW]],[2.6,FW],[0,FB]],'R','Ei'),bSnake); flapH.add(flap);
-const tab=new THREE.Mesh(slab([[0,-10.6],[3,-12.5],[9.6,-11],[12,-8.1,[12.3,-11]],[12,8.1],[9.6,11,[12.3,11]],[3,12.5],[0,10.6]],null,null),new THREE.MeshStandardMaterial({color:0xc8141f,roughness:0.8,transparent:true})); const tabG=new THREE.Group(); tabG.position.x=mm(FL); flapH.add(tabG); tabG.add(tab); boxMats.push(tab.material);
+const tab=new THREE.Mesh(slab([[0,-10.6],[3,-12.5],[9.6,-11],[12,-8.1,[12.3,-11]],[12,8.1],[9.6,11,[12.3,11]],[3,12.5],[0,10.6]],null,null),new THREE.MeshStandardMaterial({color:0x8a0812,roughness:0.35,transparent:true})); const tabG=new THREE.Group(); tabG.position.x=mm(FL); flapH.add(tabG); tabG.add(tab); boxMats.push(tab.material);
 const dustH=new THREE.Group(); dustH.position.set(BX/2,BY-LT-mm(0.45),0); boxG.add(dustH);
 const dust=new THREE.Mesh(slab([[0,-29.4],[-2.5,-27.75],[-34,-27.75],[-37,-24.75,[-37,-27.75]],[-37,24.75],[-34,27.75,[-37,27.75]],[-2.5,27.75],[0,29.4],[0,12.75],[-1.2,12.75],[-1.2,-12.75],[0,-12.75]],'dark','Di'),bSnake); dustH.add(dust);
 const slitTab=new THREE.Mesh(new THREE.PlaneGeometry(mm(25.5),mm(1.1)).rotateY(Math.PI/2),tab.material); slitTab.position.set(BX/2+mm(0.03),BY-LT-mm(0.6),0); boxG.add(slitTab);
-const shC=document.createElement('canvas'); shC.width=256; shC.height=128; { const g=shC.getContext('2d'); g.filter='blur(16px)'; g.fillStyle='#000'; g.fillRect(36,36,184,56); }
-const shTex=new THREE.CanvasTexture(shC), shGeo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-const gShadow=new THREE.Mesh(shGeo,new THREE.MeshBasicMaterial({map:shTex,transparent:true,depthWrite:false,opacity:0.7})); gShadow.scale.set(BX+mm(70),1,BZ+mm(70)); gShadow.position.y=-mm(0.2); boxG.add(gShadow);
-const bShadow=new THREE.Mesh(shGeo,new THREE.MeshBasicMaterial({map:shTex,transparent:true,depthWrite:false,opacity:0.6})); bShadow.scale.set(mm(150),1,mm(62)); bShadow.position.y=mm(0.3); boxG.add(bShadow);
-bInner.color.setHex(0x8a8a8a);
+const shGeo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+const gShadow=new THREE.Mesh(shGeo,new THREE.MeshBasicMaterial({map:TL.load('box_shadow.png'),transparent:true,depthWrite:false,opacity:0.7})); gShadow.scale.set(BX+mm(70),1,BZ+mm(70)); gShadow.position.y=-mm(0.2); boxG.add(gShadow);
+const bShadow=new THREE.Mesh(shGeo,new THREE.MeshBasicMaterial({map:TL.load('box_shadow_c.png'),transparent:true,depthWrite:false,opacity:0.6})); bShadow.scale.set(0.137/0.72,1,0.0625/0.44); bShadow.position.y=mm(0.3); boxG.add(bShadow);
+
 const segH=f=>{ let a=-R_IN,b=R_IN; for(let i=0;i<40;i++){ const y=(a+b)/2, t=2*Math.acos(-y/R_IN); ((t-Math.sin(t))/(2*Math.PI)<f)?a=y:b=y; } return (a+b)/2; };
 const H_TOP=segH((FILL-Y0)/(Y1-Y0)), H_MID=segH((SPLIT-Y0)/(Y1-Y0)), vUp=new THREE.Vector3(), vC=new THREE.Vector3();
 const STOPS=[0,0.85,1.45,2.45,2.85], STEP_NM=['Sealed','Lid open','Unlock your drip','Unbox','Tap cap · spray'], END=2.85; let goal=0, kick=0, introOn=true, introT=0, SPIN=-1.12;
@@ -247,7 +265,7 @@ let host=false; if(EMB){ new IntersectionObserver(e=>{ if(host) return; vis=e[0]
 document.getElementById('bar').addEventListener('pointerdown',()=>{auto=false;lastAct=performance.now()/1000;});
 window.dbg.setMix=v=>{mix=v;}; window.dbg.setYaw=v=>{yaw=v;vYaw=0;};
 const clock=new THREE.Clock();
-const up=new THREE.Vector3(0,1,0), tmp=new THREE.Vector3();
+const up=new THREE.Vector3(0,1,0);
 let FIX=0;
 const loop=()=>{
   if(innerWidth!==lw||innerHeight!==lh) size();
@@ -259,11 +277,11 @@ const loop=()=>{
   if(drag){ vYaw*=Math.pow(0.0005,dt); vTilt*=Math.pow(0.0005,dt); }
   pivot.rotation.set(tilt,yaw,wob,'YXZ');
   if(introOn){ if(auto&&vis&&ready&&cap&&boxTex.image){ autoT+=dt; if(autoT>(host?0.05:0.8)){ auto=false; goal=END; } } if(cap&&boxTex.image&&!drag){ const d=goal-introT; introT+=Math.sign(d)*Math.min(Math.abs(d),dt); } const s=(a,b)=>THREE.MathUtils.smoothstep(introT,a,b), up=s(1.6,2.15), rot=s(1.85,2.45);
-    if(introT>1.5&&!drag){ vYaw=0; const y0=0.45+Math.round((yaw-0.45)/(2*Math.PI))*2*Math.PI; yaw+=(y0-yaw)*(1-Math.exp(-dt/0.12)); } tilt*=Math.exp(-dt/0.12); pivot.rotation.set(0,yaw,-Math.PI/2*(1-rot),'YXZ'); bottle.rotation.y=SPIN*(1-rot); pivot.position.y=BOX_Y-mm(0.6)+(0.062-BOX_Y+mm(0.6))*up;
-    boxG.rotation.y=yaw; boxG.position.y=BOX_Y-BY/2; hinge.rotation.x=-1.95*s(0.25,0.85); flapH.rotation.z=1.95*s(0.8,1.4); tabG.rotation.z=-Math.PI/2*(1-s(0.8,1.4)); dustH.rotation.z=-1.65*s(1.45,1.7); slitTab.visible=flapH.rotation.z<0.03;
-    bShadow.material.opacity=0.6*(1-s(1.6,1.95)); if(introT>=2.45&&!kick&&goal>introT-0.01){ kick=1; sV.x+=W*0.2; } if(introT<2.4) kick=0; gShadow.material.opacity=0.7*(1-s(2.1,2.8));
+    if(introT>1.5&&!drag){ vYaw=0; const y0=0.45+Math.round((yaw-0.45)/(2*Math.PI))*2*Math.PI; yaw+=(y0-yaw)*(1-Math.exp(-dt/0.12)); } tilt*=Math.exp(-dt/0.12); pivot.rotation.set(0,yaw,-Math.PI/2*(1-rot),'YXZ'); bottle.rotation.y=SPIN*(1-rot); pivot.position.y=BOX_Y-mm(0.6)+(PIV-BOX_Y+mm(0.6))*up;
+    boxG.rotation.y=yaw; boxG.position.y=BOX_Y-BY*BXS/2; hinge.rotation.x=-1.95*s(0.25,0.85); flapH.rotation.z=1.95*s(0.8,1.4); tabG.rotation.z=-Math.PI/2*(1-s(0.8,1.4)); dustH.rotation.z=-1.65*s(1.45,1.7); slitTab.visible=flapH.rotation.z<0.03;
+    bShadow.material.opacity=0.6*(1-s(2.1,2.8)); if(introT>=2.45&&!kick&&goal>introT-0.01){ kick=1; sV.x+=W*0.2; } if(introT<2.4) kick=0; gShadow.material.opacity=0.7*(1-s(2.1,2.8));
     boxMats.forEach(m=>m.opacity=1-s(2.1,2.8));
-    if(introT>=END-1e-4&&goal>=END&&!drag){ introOn=false; bottle.rotation.y=0; boxG.visible=false; pivot.position.y=0.062; cPrev=null; lastAct=performance.now()/1000-0.6; } }
+    if(introT>=END-1e-4&&goal>=END&&!drag){ introOn=false; bottle.rotation.y=0; boxG.visible=false; pivot.position.y=PIV; cPrev=null; lastAct=performance.now()/1000-0.6; } }
   pivot.updateMatrixWorld(true);
   const q=bottle.getWorldQuaternion(qW), qi=qW.clone().invert();
   const cNow=bottle.localToWorld(tmp.set(0,(Y0+FILL)/2,0)).clone();
@@ -284,7 +302,7 @@ const loop=()=>{
   mix=THREE.MathUtils.clamp(mix+(agit>0?0.5*agit:-0.07)*dt,0,1); if(mix>0.35) didMix=true;
   U.uN.value.set(sl.x,1,sl.y).normalize().applyQuaternion(q);
   capT=THREE.MathUtils.clamp(capT+(capOpen?dt:-dt)*1.8,0,1);
-  if(cap){ const k=capT*capT*(3-2*capT); cap.position.y=capY+0.04*k+0.004*gCap; cap.rotation.z=0.25*k; cap.position.x=-0.012*k; cap.traverse(o=>{ if(o.material){ o.material.opacity=0.62*(1-k); } }); cap.visible=k<0.99; }
+  if(cap){ const k=capT*capT*(3-2*capT); cap.position.y=capY+0.04*k+0.004*gCap; cap.rotation.z=0.25*k; cap.position.x=-0.012*k; cap.material.opacity=1-k; cap.visible=k<0.99; }
   if(press>0){ press-=dt; act.position.y=-mm(2.2)*Math.sin(Math.max(press,0)/0.25*Math.PI); } else act.position.y=-mm(2.2)*gNoz;
   if(emit>0){ const ph=1-emit/EMIT_T; emit-=dt; pAcc+=EMIT_RATE*Math.sin(Math.PI*Math.min(ph,1))*dt;
     nozzle.getWorldPosition(tmp); const dir=new THREE.Vector3(0,0,1).transformDirection(nozzle.matrixWorld);
@@ -302,9 +320,9 @@ const loop=()=>{
     pPos[i*3]+=pVel[i*3]*dt; pPos[i*3+1]+=pVel[i*3+1]*dt; pPos[i*3+2]+=pVel[i*3+2]*dt;
     if(sk){ pSize[i]=pBase[i]; pAlpha[i]=0.3*(1-THREE.MathUtils.smoothstep(age,0.2,0.8)); }
     else { pSize[i]=0.002+0.045*(1-Math.exp(-age/0.35)); pAlpha[i]=0.14*Math.min(age/0.01,1)*(1-THREE.MathUtils.smoothstep(age,0.1,1.1)); } }
-  camHold=Math.max(camHold-dt,0); camK+=((camHold>0?1:0)-camK)*(1-Math.exp(-dt/0.35)); cam.position.set(-0.045*camK,0.07+0.02*camK,0.33+0.3*camK); cam.lookAt(-0.045*camK,0.062+0.02*camK,0);
-  if(introOn){ const k=1-THREE.MathUtils.smoothstep(introT,1.45,2.75), d=Math.max(0.42,0.095/(Math.tan(Math.PI/12)*cam.aspect));
-    cam.position.lerp(tmp.set(0,BOX_Y+d*0.64,d*0.77),k); cam.lookAt(0,0.062+(BOX_Y-0.062)*k,0); }
+  camHold=Math.max(camHold-dt,0); camK+=((camHold>0?1:0)-camK)*(1-Math.exp(-dt/0.35)); cam.position.set(-0.045*camK,CY+0.02*camK,CZ+0.3*camK); cam.lookAt(-0.045*camK,PIV+0.02*camK,0);
+  if(introOn){ const k=1-THREE.MathUtils.smoothstep(introT,1.45,2.75), d=Math.max(0.42,0.095*BXS/(Math.tan(Math.PI/12)*cam.aspect));
+    cam.position.lerp(tmp.set(0,BOX_Y+d*0.64,d*0.77),k); cam.lookAt(0,PIV+(BOX_Y-PIV)*k,0); }
   bgHold=Math.max(bgHold-dt,0); { const tg=bgHold>0?1:0; bgK+=(tg-bgK)*(1-Math.exp(-dt/(tg?0.15:0.6))); scene.background.lerpColors(BG_LIGHT,BG_DARK,bgK); document.body.classList.toggle('dark',bgK>0.5); }
   const vt=mistVid.currentTime, playing=mistOn&&!mistVid.paused&&vt>0;
   if(mistOn&&mistVid.ended&&frontVid.ended) mistOn=false;
